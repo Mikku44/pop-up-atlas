@@ -1,0 +1,166 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pop-up Atlas</title>
+<link rel="icon" href="data:,">
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #e6d6b4; }
+  canvas { display: block; touch-action: none; cursor: pointer; }
+  .hint { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); font: italic 15px/1.3 Georgia, 'Times New Roman', serif;
+          color: #3a2618; opacity: 0; letter-spacing: .04em; pointer-events: none; transition: opacity 2s; z-index: 5; }
+
+  /* ================= start menu: CSS + one in-game still, nothing else ================= */
+  #menu { position: fixed; inset: 0; z-index: 20; overflow: hidden; color: #3a2618;
+          font-family: Georgia, 'Times New Roman', 'Noto Serif Thai', serif; transition: opacity .9s ease; }
+  #menu.gone { opacity: 0; pointer-events: none; }
+  .bg { position: absolute; inset: -12px; background: url(./src/assets/menu-bg.webp) center / cover no-repeat, url(data:image/webp;base64,UklGRjoBAABXRUJQVlA4IC4BAABQBwCdASogABIAPtFUokuoJKMhsAgBABoJaACxHw4/ZfmM0FtPGBWgywNNUzuKVqI2V/1qGQOuexbQF6KfB5pvqEDgAP6YOjgQZqPToMo0MFupO+dTHLE31NztNIKyaihDNLpvo5z8e+foZSQp3UHepekcBrOqvbjhNNiGBC2ePQa+3KATZRWwuafxGg6ffLo+7/qPb7S7IoCmENhw4RPpnlOwy7zgP/mz6pvHGWhSdY5QzLYLRzPsmtmLAItnXc0oL2UnqnT9yCLaEUKL3qfGsIcr9xNkDvOfpX2I0BvXHDhTmOWUIwiGfP4lOdPTwcM2gue5SBesdcpL8LAJhVctGfUNp7kM3P/v57DC8M/8lXvVloIYgTuZVxeP4e/zyx0eNwK6GhHBq+je6AAAAA==) center / cover no-repeat, #d9c69c;
+        filter: blur(1.2px) saturate(1.04); transform: scale(1.02); transition: filter .6s, transform 8s ease-out; }
+  #menu.ready .bg { transform: scale(1.06); }
+  #menu.how .bg, #menu.busy .bg { filter: blur(5px) saturate(.9) brightness(.92); }
+  .shade { position: absolute; inset: 0; pointer-events: none;
+           background: radial-gradient(60% 75% at 50% 48%, rgba(40,24,10,.30) 0%, rgba(40,24,10,.08) 55%, rgba(30,16,6,.42) 100%); }
+
+  .view { position: absolute; inset: 0; display: grid; place-items: center; transition: opacity .35s, transform .35s; }
+  .view.off { opacity: 0; transform: translateY(14px) scale(.98); pointer-events: none; }
+
+  /* ---- signpost ---- */
+  .post-wrap { position: relative; width: 640px; max-width: 96vw; padding-bottom: 70px; }
+  .post { position: absolute; left: 50%; top: 40px; bottom: -40px; width: 24px; transform: translateX(-50%);
+          background: linear-gradient(90deg, #4b2e18, #7a5032 35%, #8a5e3b 55%, #5b3a20);
+          box-shadow: 6px 0 10px -4px rgba(30,15,5,.5); border-radius: 3px 3px 0 0; }
+  .post::before { content: ''; position: absolute; inset: 0; opacity: .35;
+                  background: repeating-linear-gradient(0deg, transparent 0 9px, rgba(40,20,8,.6) 9px 10px, transparent 10px 23px); }
+
+  /* board (title) – the same cream card + brown rim as the in-game area banners */
+  .board { position: relative; z-index: 2; margin: 0 auto 22px; width: max-content; max-width: 94vw; padding: 14px 36px 12px; text-align: center;
+           background: linear-gradient(180deg, #fbf1d6, #efdfb8); border: 3px solid #5a3a22; border-radius: 6px;
+           box-shadow: inset 0 0 0 2px #f8ecd0, inset 0 0 0 4px rgba(90,58,34,.35), 0 10px 18px -8px rgba(30,15,5,.65);
+           transform-origin: 50% 100%; animation: popup .9s cubic-bezier(.3,1.6,.5,1) both; }
+  .board h1 { margin: 0; font-weight: normal; font-size: clamp(36px, 7vw, 64px); letter-spacing: .05em; line-height: 1.05; }
+  .board p { margin: 2px 0 0; font-style: italic; font-size: 16px; opacity: .78; }
+
+  .signs { position: relative; z-index: 1; display: flex; flex-direction: column; gap: 12px; }
+  .plank { display: flex; justify-content: center; filter: drop-shadow(0 7px 5px rgba(25,12,4,.45));
+           transform-origin: 50% 100%; animation: popup .8s cubic-bezier(.3,1.7,.5,1) both; }
+  .plank:nth-child(1) { animation-delay: .25s; } .plank:nth-child(2) { animation-delay: .35s; }
+  .plank:nth-child(3) { animation-delay: .45s; } .plank:nth-child(4) { animation-delay: .55s; }
+  .plank:nth-child(5) { animation-delay: .65s; }
+  .sign { --w: 280px; position: relative; width: var(--w); height: 56px; padding: 0; border: 0; cursor: pointer; font: inherit; color: inherit;
+          background: #5a3a22; transition: transform .25s cubic-bezier(.3,1.8,.5,1); }
+  .sign, .sign > span { clip-path: polygon(0 0, calc(100% - 30px) 0, 100% 50%, calc(100% - 30px) 100%, 0 100%); }
+  .sign > span { position: absolute; inset: 3px; display: flex; align-items: center; gap: 10px; padding: 0 40px 0 26px; font-size: 20px; white-space: nowrap;
+                 background:
+                   repeating-linear-gradient(91deg, rgba(120,80,40,.05) 0 2px, transparent 2px 6px),
+                   linear-gradient(180deg, #fbf1d6, #ecdab1); }
+  .sign.l, .sign.l > span { clip-path: polygon(30px 0, 100% 0, 100% 100%, 30px 100%, 0 50%); }
+  .sign.l > span { padding: 0 26px 0 40px; justify-content: flex-end; }
+  .sign.r { transform: translateX(calc(var(--w) * .44)) rotate(-1.2deg); }
+  .sign.l { transform: translateX(calc(var(--w) * -.44)) rotate(1.4deg); }
+  .sign.r:hover, .sign.r:focus-visible { transform: translateX(calc(var(--w) * .44 + 6px)) rotate(-3deg); outline: none; }
+  .sign.l:hover, .sign.l:focus-visible { transform: translateX(calc(var(--w) * -.44 - 6px)) rotate(3deg); outline: none; }
+  .sign:focus-visible > span { box-shadow: inset 0 0 0 2px #c6563c; }
+  .sign.go { --w: 320px; height: 66px; background: #6e2616; }
+  .sign.go > span { font-size: 26px; letter-spacing: .03em; color: #fff4e0;
+                    background: repeating-linear-gradient(91deg, rgba(60,20,10,.06) 0 2px, transparent 2px 6px), linear-gradient(180deg, #d6694b, #b94d33); }
+  .sign .nail { position: absolute; top: 50%; width: 7px; height: 7px; margin-top: -3.5px; border-radius: 50%; background: radial-gradient(circle at 35% 35%, #c9b79a, #4a3828); z-index: 1; }
+  .sign.r .nail { left: 7px; } .sign.l .nail { right: 7px; }
+  .sign small { font-size: 14px; font-style: italic; opacity: .7; }
+  .grass { position: absolute; left: 50%; bottom: -46px; width: 120px; height: 26px; transform: translateX(-50%); z-index: 1;
+           background: radial-gradient(14px 16px at 20% 100%, #6f8a4c 98%, transparent), radial-gradient(18px 22px at 50% 100%, #5d7a45 98%, transparent),
+                       radial-gradient(14px 18px at 78% 100%, #7d9655 98%, transparent); }
+
+  /* ---- how to play ---- */
+  .notice { position: relative; width: 720px; max-width: 94vw; max-height: 88vh; overflow: auto; box-sizing: border-box; padding: 26px 34px 22px;
+            background: repeating-linear-gradient(91deg, rgba(120,80,40,.04) 0 2px, transparent 2px 6px), linear-gradient(180deg, #fbf1d6, #efdfb8);
+            border: 3px solid #5a3a22; border-radius: 6px;
+            box-shadow: inset 0 0 0 2px #f8ecd0, inset 0 0 0 4px rgba(90,58,34,.3), 0 18px 30px -12px rgba(25,12,4,.7); }
+  .notice::before, .notice::after { content: ''; position: absolute; top: 10px; width: 9px; height: 9px; border-radius: 50%; background: radial-gradient(circle at 35% 35%, #c9b79a, #4a3828); }
+  .notice::before { left: 10px; } .notice::after { right: 10px; }
+  .notice h2 { margin: 0 0 4px; text-align: center; font-weight: normal; font-size: 34px; letter-spacing: .04em; }
+  .notice h3 { margin: 18px 0 8px; font-weight: normal; font-size: 19px; font-style: italic; border-bottom: 1px dashed rgba(90,58,34,.45); padding-bottom: 4px; }
+  .keys { display: grid; grid-template-columns: auto 1fr; gap: 8px 16px; align-items: center; font-size: 16px; }
+  .keys > div:nth-child(odd) { text-align: right; white-space: nowrap; }
+  kbd { display: inline-block; min-width: 26px; padding: 3px 7px; margin: 0 1px; text-align: center; font: 13px/1.2 ui-monospace, Menlo, monospace;
+        background: #fff8e6; border: 1px solid #8a6a48; border-bottom-width: 3px; border-radius: 4px; }
+  .quests { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+  .q { padding: 12px 12px 10px; text-align: center; background: rgba(255,250,235,.7); border: 1px solid rgba(90,58,34,.35); border-radius: 4px; font-size: 14px; line-height: 1.45; }
+  .q svg { width: 44px; height: 44px; display: block; margin: 0 auto 4px; }
+  .q b { display: block; font-weight: normal; font-size: 17px; margin-bottom: 2px; }
+  .tips { margin: 0; padding-left: 20px; font-size: 15px; line-height: 1.6; }
+  .notice .plank { margin-top: 20px; animation: none; }
+  .notice .sign.l { transform: rotate(1deg); } .notice .sign.l:hover, .notice .sign.l:focus-visible { transform: translateX(-6px) rotate(2.5deg); }
+  @media (max-width: 620px) { .quests { grid-template-columns: 1fr; } .sign { --w: 180px; height: 50px; } .sign.go { --w: 196px; height: 58px; }
+    .sign > span { font-size: 17px; padding: 0 34px 0 20px; } .sign.l > span { padding: 0 20px 0 34px; } .sign.go > span { font-size: 22px; } .notice { padding: 22px 18px; } }
+
+  #loading { position: absolute; left: 50%; bottom: 12%; transform: translateX(-50%); display: none; padding: 10px 24px; font-style: italic; font-size: 19px;
+             background: #fbf1d6; border: 2px solid #5a3a22; border-radius: 4px; box-shadow: 0 8px 14px -8px rgba(25,12,4,.6); }
+  #menu.busy .view { opacity: 0; pointer-events: none; }
+  #menu.busy #loading { display: block; animation: breathe 1.4s ease-in-out infinite; }
+  @keyframes breathe { 50% { opacity: .55; } }
+  @keyframes popup { 0% { transform: perspective(700px) rotateX(88deg); } 70% { transform: perspective(700px) rotateX(-10deg); } 100% { transform: none; } }
+  @media (prefers-reduced-motion: reduce) { .board, .plank { animation-duration: .01s; } .bg { transition: none; } }
+</style>
+</head>
+<body>
+<div id="menu">
+  <div class="bg"></div><div class="shade"></div>
+
+  <section class="view" id="v-main">
+    <div class="post-wrap">
+      <div class="post"></div>
+      <div class="board"><h1>Pop-up Atlas</h1><p data-t="sub">A paper traveller and an endless book</p></div>
+      <nav class="signs">
+        <div class="plank"><button class="sign r go" id="b-start"><i class="nail"></i><span data-t="start">Start</span></button></div>
+        <div class="plank"><button class="sign l" id="b-how"><i class="nail"></i><span data-t="how">How to play</span></button></div>
+        <div class="plank"><button class="sign r" id="b-lang"><i class="nail"></i><span>ภาษาไทย</span></button></div>
+        <div class="plank"><button class="sign l" id="b-sound"><i class="nail"></i><span>Sound: on</span></button></div>
+        <div class="plank"><button class="sign r" id="b-seed"><i class="nail"></i><span>World: classic</span></button></div>
+      </nav>
+      <div class="grass"></div>
+    </div>
+  </section>
+
+  <section class="view off" id="v-how" aria-hidden="true">
+    <div class="notice">
+      <h2 data-t="how">How to play</h2>
+      <h3 data-t="hControls">Controls</h3>
+      <div class="keys">
+        <div><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> / <kbd>←</kbd><kbd>↑</kbd><kbd>→</kbd><kbd>↓</kbd></div><div data-t="kWalk">Walk</div>
+        <div><kbd data-t="click">Click</kbd></div><div data-t="kClick">Walk to that spot</div>
+        <div><kbd>E</kbd> / <kbd>Space</kbd></div><div data-t="kTalk">Talk to a villager, pick things up, open a chest</div>
+        <div><kbd>↑</kbd><kbd>↓</kbd> + <kbd>Enter</kbd></div><div data-t="kChoose">Choose an answer in a conversation</div>
+        <div><kbd>M</kbd></div><div data-t="kMute">Mute / unmute</div>
+      </div>
+      <h3 data-t="hQuests">Quests</h3>
+      <div class="quests">
+        <div class="q">
+          <svg viewBox="0 0 44 44"><path d="M8 18h28l-3 20H11z" fill="#c98a5a" stroke="#5a3a22" stroke-width="2"/><path d="M14 18c0-9 16-9 16 0" fill="none" stroke="#5a3a22" stroke-width="2.5"/><circle cx="17" cy="16" r="4" fill="#d6694b"/><circle cx="26" cy="15" r="4" fill="#8fa25e"/></svg>
+          <b data-t="qCollect">Gather</b><span data-t="qCollectT">Collect what a villager asks for, then bring it back to them.</span>
+        </div>
+        <div class="q">
+          <svg viewBox="0 0 44 44"><rect x="7" y="19" width="30" height="18" rx="2" fill="#a8683e" stroke="#5a3a22" stroke-width="2"/><path d="M7 19c0-9 30-9 30 0z" fill="#c98a5a" stroke="#5a3a22" stroke-width="2"/><rect x="19" y="17" width="6" height="8" fill="#e9c35a" stroke="#5a3a22" stroke-width="1.5"/></svg>
+          <b data-t="qChest">Treasure</b><span data-t="qChestT">Follow the quest arrow to a treasure chest and open it.</span>
+        </div>
+        <div class="q">
+          <svg viewBox="0 0 44 44"><path d="M10 8h22v28H10z" fill="#fbf1d6" stroke="#5a3a22" stroke-width="2"/><path d="M14 15h14M14 20h14M14 25h9" stroke="#8a6a48" stroke-width="2"/><circle cx="31" cy="31" r="7" fill="none" stroke="#5a3a22" stroke-width="2.5"/><path d="M36 36l5 5" stroke="#5a3a22" stroke-width="3"/></svg>
+          <b data-t="qRiddle">Riddle</b><span data-t="qRiddleT">Find the scattered notes, read the story, and answer the riddle.</span>
+        </div>
+      </div>
+      <h3 data-t="hTips">Tips</h3>
+      <ul class="tips">
+        <li data-t="t1">The land unfolds ahead of you and folds flat behind you — just keep walking.</li>
+        <li data-t="t2">The card at the top left shows your quest and points the way; Golden Pages are counted at the top right.</li>
+        <li data-t="t3">A wrong riddle answer is fine — think again and try once more.</li>
+      </ul>
+      <div class="plank"><button class="sign l" id="b-back"><i class="nail"></i><span data-t="back">Back</span></button></div>
+    </div>
+  </section>
+
+  <p id="loading" data-t="loading">Unfolding the atlas…</p>
+</div>
+<div class="hint" id="hint" data-t="hint">WASD / arrows to walk &middot; click to walk there &middot; E to talk &middot; M mutes</div>
+<script type="module" src="/src/boot.js"></script>
+</body>
+</html>

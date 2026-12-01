@@ -1,0 +1,26 @@
+{
+  "albedo_mean": "#F2E9DA",
+  "color": "#F2E9DA",
+  "crumple": 0.0,
+  "detail_gain": 0.076,
+  "detail_rel_std": 0.076,
+  "feature_scale": 1.0,
+  "height_range_texels": 1.02,
+  "mean_tilt_deg": 5.5,
+  "normal": "OpenGL (green up)",
+  "normal_bias_xy": [
+    0.0,
+    -0.0
+  ],
+  "preset": "cardstock",
+  "roughness_mean": 0.93,
+  "seam_ratio_rows_cols": [
+    1.052,
+    1.015
+  ],
+  "seed": 4,
+  "size": 512,
+  "texel_px": 1.0,
+  "tooth_rms_as_seen": 0.014,
+  "tooth_rms_target": 0.014
+}
