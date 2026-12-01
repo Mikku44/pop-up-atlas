@@ -381,6 +381,7 @@ function footfalls() {
 export function createSound() {
   let ctx = null, graph = null, sched = null, muted = false, clock = () => performance.now() / 1000;
   let recording = false, rec = [], lx = 0, lz = 0, last = null;
+  const samples = {};   // name -> Promise<AudioBuffer | null>
   const foot = footfalls();
   const live = () => ctx && sched && !muted && ctx.state === 'running';
   const api = {
@@ -416,6 +417,20 @@ export function createSound() {
       const e = { ...params, cue: name };
       if (recording) rec.push({ t: clock(), type: 'cue', ...e });
       if (live() && graph) playCue(ctx, graph.bus, e, ctx.currentTime + 0.01);
+    },
+    /** a one-shot sample from public/audio (decoded once, cached), through the master (so mute applies).
+     *  pan: number or [from, to] swept over the sample; gain 0..1 */
+    sample(name, { gain = 0.6, pan = 0 } = {}) {
+      if (!live() || !graph) return;
+      const go = (buf) => {
+        const t = ctx.currentTime + 0.02, src = ctx.createBufferSource(), g = ctx.createGain(), p = ctx.createStereoPanner();
+        src.buffer = buf; g.gain.value = gain;
+        const [p0, p1] = Array.isArray(pan) ? pan : [pan, pan];
+        p.pan.setValueAtTime(clamp(p0, -1, 1), t); p.pan.linearRampToValueAtTime(clamp(p1, -1, 1), t + buf.duration);
+        src.connect(g).connect(p).connect(graph.master); src.start(t);
+      };
+      samples[name] ||= fetch(BASE + 'audio/' + name + '.mp3').then((r) => r.arrayBuffer()).then((ab) => ctx.decodeAudioData(ab)).catch((e) => { console.warn('sample ' + name + ' did not load', e); return null; });
+      samples[name].then((buf) => buf && live() && go(buf));
     },
     setListener(x, z) {
       lx = x; lz = z;

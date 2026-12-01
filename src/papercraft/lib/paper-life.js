@@ -176,8 +176,9 @@ export function createLife({ scene, camera, heroHeight = 3.6, seed = 1, wind = [
 
   /** A flock that crosses now and then, just above the tallest pieces (so it stays near the focal band): birds, bats,
    *  gulls; a school of fish with a fin cut. every / cross in seconds; height, span, wing in H (height: just above the
-   *  world's tallest common pieces; much higher, they leave the focal band and blur into dark slashes). */
-  function flock({ size = 5, every = 30, cross = 15, height = 2.8, span = 56, wing = 0.33, flap = 6.5, colors = ['#f6f1e6', '#e9e2d4'], cut = 'birdWing', gap = 0.9, day = 1, night: nt = 0.35 } = {}) {
+   *  world's tallest common pieces; much higher, they leave the focal band and blur into dark slashes).
+   *  onCross({ dir, x, z, cross }) is called as each visible crossing begins (dir: heading in radians, cross: seconds). */
+  function flock({ size = 5, every = 30, cross = 15, height = 2.8, span = 56, wing = 0.33, flap = 6.5, colors = ['#f6f1e6', '#e9e2d4'], cut = 'birdWing', gap = 0.9, day = 1, night: nt = 0.35, onCross = null } = {}) {
     const A = pool(shapeGeo(cut), size), B = pool(shapeGeo(cut, true), size);
     let dir = 0, start = 0, ox = 0, oz = 0, go = false, began = false;
     return add({ day, night: nt, reset(r) { this.r = r; colourAll(A, size, colors, r); colourAll(B, size, colors, rngOf(this.seed)); start = every * (0.15 + 0.35 * r()); dir = r() * 6.28; go = r() < 1; began = false; },
@@ -185,7 +186,7 @@ export function createLife({ scene, camera, heroHeight = 3.6, seed = 1, wind = [
         const r = this.r;
         if (time > start + cross) { start += every * lerp(0.8, 1.2, r()); dir = r() * 6.28; go = r() < factor(this); began = false; }  // at night only some crossings happen
         const u = (time - start) / cross;
-        if (u >= 0 && !began) { began = true; ox = centre.x; oz = centre.z; }
+        if (u >= 0 && !began) { began = true; ox = centre.x; oz = centre.z; if (go && onCross && u <= 1) onCross({ dir, x: ox, z: oz, cross }); }
         const vis = go && u >= 0 && u <= 1;
         A.count = B.count = vis ? size : 0; if (!vis) return;
         const dx = Math.cos(dir), dz = Math.sin(dir), cx = ox + dx * span * H * (u - 0.5), cz = oz + dz * span * H * (u - 0.5);

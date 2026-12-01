@@ -66,7 +66,7 @@ const landmarks = await preloadLandmarks({ THREE, P2, K, paper, renderer });
 const stream = createStream({ THREE, P2, K, paper, scene, seed: FLAGS.SEED, sound, landmarks });
 const labels = createLabels({ K, paper, scene, wfc: stream.wfc, stream, sound, seed: FLAGS.SEED });   // area-name banners
 const npcs = createNPCs({ THREE, P2, K, paper, scene, stream, wfc: stream.wfc, sound, labels, seed: FLAGS.SEED });
-const bubbles = createBubbles({ th: Q.get('lang') === 'th', onBlip: (v, k) => sound.cue('voice', { role: v.role, side: v.side, k: k + (v.n || 0) }) });
+const bubbles = createBubbles({ th: Q.get('lang') === 'th', touch: !FLAGS.CAPTURE && wantsTouch(), onBlip: (v, k) => sound.cue('voice', { role: v.role, side: v.side, k: k + (v.n || 0) }) });
 const quests = createQuests({ P2, K, paper, scene, stream, sound, seed: FLAGS.SEED });
 // the traveller playing (chosen on the start menu, src/boot.js); capture runs never load or save
 const PLAYER = FLAGS.CAPTURE || !window.__atlasPlayer ? null : getPlayer(window.__atlasPlayer);
@@ -86,7 +86,8 @@ let life = null;
 if (!FLAGS.NOLIFE) {
   life = createLife({ scene, camera, heroHeight: HERO_H, seed: 41, wind: [0.94, 0.34], box: { w: 46, d: 40, h: 8 } });
   life.fallers({ count: 46, cut: 'leaf', colors: ['#c9643a', '#d99a46', '#e8b864', '#a8452a'], size: [0.2, 0.3], land: 9 });
-  life.flock({ size: 5, height: 3.6, colors: ['#f6efe0', '#e9e0cc'] });
+  // birds: the user's wing sample as each flock crosses, panned along its flight (screen x = world x under this camera)
+  life.flock({ size: 5, height: 3.6, colors: ['#f6efe0', '#e9e0cc'], onCross: ({ dir }) => sound.sample('bird-wing', { gain: 0.55, pan: [-Math.cos(dir) * 0.6, Math.cos(dir) * 0.6] }) });
   castOnLayer1(scene);
 }
 
@@ -126,6 +127,9 @@ const keys = new Set();
 const SPEED = 4.0, ACCEL = 14.5, DECEL = 24, TURN = 5;
 const lead = new THREE.Vector3(), leadV = new THREE.Vector3();   // camera look-ahead (its own slower spring)
 const kd = () => view.dist / 66;
+// zoom (mobile pinch / + − buttons, desktop wheel): a factor on the camera distance, eased in talkStep
+const zoom = { k: 1, want: 1, min: 0.35, max: 1.3 };   // min is low for tall phone screens (the lens widens there)
+const setZoom = (k) => { zoom.want = THREE.MathUtils.clamp(k, zoom.min, zoom.max); };
 const followGoal = (out) => out.set(heroPos.x + LOOK.view.follow[0] * kd(), 1.5 + heroPos.y * 0.5, heroPos.z + LOOK.view.follow[1] * kd());
 function placeCamera() {
   const yaw = THREE.MathUtils.degToRad(view.yaw), pit = THREE.MathUtils.degToRad(view.pitch);
@@ -184,9 +188,22 @@ addEventListener('blur', () => { keys.clear(); players.show(false); });
 addEventListener('pointerdown', () => { lastInput = performance.now(); }, true);
 const ray = new THREE.Raycaster(), plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
 let down = null;
-renderer.domElement.addEventListener('pointerdown', (e) => { sound.unlock(); down = { x: e.clientX, y: e.clientY, moved: 0 }; });
-addEventListener('pointermove', (e) => { if (down) down.moved += Math.abs(e.movementX) + Math.abs(e.movementY); });
+renderer.domElement.addEventListener('pointerdown', (e) => {
+  sound.unlock(); down = { x: e.clientX, y: e.clientY, moved: 0 };
+  pinch.pts.set(e.pointerId, [e.clientX, e.clientY]);
+  if (pinch.pts.size === 2) { down = null; pinch.d0 = pinchDist(); pinch.k0 = zoom.want; }   // two fingers: a pinch, not a tap
+});
+addEventListener('pointermove', (e) => {
+  if (down) down.moved += Math.abs(e.movementX) + Math.abs(e.movementY);
+  if (pinch.pts.has(e.pointerId)) { pinch.pts.set(e.pointerId, [e.clientX, e.clientY]); if (pinch.pts.size === 2 && pinch.d0 > 0) setZoom(pinch.k0 * pinch.d0 / Math.max(1, pinchDist())); }
+});
+const pinch = { pts: new Map(), d0: 0, k0: 1 };
+const pinchDist = () => { const [a, b] = [...pinch.pts.values()]; return Math.hypot(a[0] - b[0], a[1] - b[1]); };
+const pinchEnd = (e) => { pinch.pts.delete(e.pointerId); if (pinch.pts.size < 2) pinch.d0 = 0; };
+addEventListener('pointercancel', pinchEnd);
+renderer.domElement.addEventListener('wheel', (e) => { e.preventDefault(); setZoom(zoom.want * Math.exp(e.deltaY * 0.0015)); }, { passive: false });
 addEventListener('pointerup', (e) => {
+  pinchEnd(e);
   if (!down) return; const click = down.moved < 8; down = null; if (!click) return;
   const r = renderer.domElement.getBoundingClientRect();
   ray.setFromCamera({ x: ((e.clientX - r.left) / r.width) * 2 - 1, y: -((e.clientY - r.top) / r.height) * 2 + 1 }, camera);
@@ -247,7 +264,9 @@ function endTalk() { if (!talk.n) return; talk.n = null; bubbles.hideBottom(); }
 function talkStep(dt) {
   if (talk.pending && !talk.n && npcs.canTalk(talk.pending, heroPos.x, heroPos.z)) { startTalk(talk.pending); }
   talk.blend += ((talk.n ? 1 : 0) - talk.blend) * (1 - Math.exp(-dt * 3.2));   // the zoom eases in and out
-  view.dist = LOOK.view.dist + (24 - LOOK.view.dist) * talk.blend;
+  zoom.k += (zoom.want - zoom.k) * (1 - Math.exp(-dt * 8));
+  const base = LOOK.view.dist * zoom.k;
+  view.dist = base + (Math.min(24, base) - base) * talk.blend;   // a conversation still closes in to 24
   view.pitch = LOOK.view.pitch + (44 - LOOK.view.pitch) * talk.blend;
   // the camera swings round to look ACROSS the pair (both in profile, side by side), never along the line between them
   const tn = talk.n || talk.last;
@@ -427,6 +446,7 @@ if (TOUCH) {
     onAction() { lastInput = performance.now(); sound.unlock(); if (talk.n) advanceTalk(); else interact(); },
     onPlayers() { players.toggle(); },
     onMute() { sound.unlock(); sound.setMuted(!sound.muted); return sound.muted; },
+    onZoom(d) { setZoom(zoom.want * (d > 0 ? 0.8 : 1.25)); },
   });
 }
 renderer.compile(scene, camera);   // pre-warm the shader programs (no hitch on the first rise)
@@ -456,5 +476,5 @@ window.__atlas = {
   stats() { renderer.info.autoReset = false; renderer.info.reset(); render(); renderer.info.autoReset = true; return { ...stream.stats(), calls: renderer.info.render.calls, tris: renderer.info.render.triangles, textures: renderer.info.memory.textures, geometries: renderer.info.memory.geometries, hero: heroPos.toArray().map((v) => +v.toFixed(2)) }; },
   perf: () => ({ frames: perf.frames, avgCpuMs: +(perf.cpu / Math.max(1, perf.frames)).toFixed(2), worstCpuMs: +perf.worst.toFixed(1), fps: +(perf.dts.length / Math.max(1e-6, perf.dts.reduce((a, b) => a + b, 0))).toFixed(1) }),
   resetPerf() { perf.frames = 0; perf.cpu = 0; perf.worst = 0; perf.dts.length = 0; },
-  sound, player: PLAYER, save: persist,
+  sound, player: PLAYER, save: persist, zoom: (k) => (k == null ? zoom.k : setZoom(k)),
 };

@@ -29,7 +29,7 @@ const CSS = `
 @keyframes pa-blink{50%{opacity:.15}}
 @media (max-width:700px){.pa-side{max-width:46vw;right:3%}.pa-bubble .tx{font-size:16px}.pa-bottom{width:90vw;margin-left:-45vw}}
 `;
-export function createBubbles({ th = false, onBlip = null } = {}) {
+export function createBubbles({ th = false, onBlip = null, touch = false } = {}) {
   const st = document.createElement('style'); st.textContent = CSS; document.head.appendChild(st);
   const mk = (cls) => { const el = document.createElement('div'); el.className = 'pa-bubble ' + cls; el.innerHTML = '<div class="nm"></div><div class="tx"></div><div class="pa-ht"></div>'; document.body.appendChild(el); return el; };
   const side = mk('pa-side'), bottom = mk('pa-bottom');
@@ -39,6 +39,9 @@ export function createBubbles({ th = false, onBlip = null } = {}) {
   ch.addEventListener('pointerdown', (e) => { const el = e.target.closest('span'); if (el && onChoice) { e.stopPropagation(); onChoice(Number(el.dataset.i)); } });
   const paintSel = () => [...ch.children].forEach((c, i) => c.classList.toggle('sel', i === sel));
   const T = th ? { talk: 'กด <b>E</b> หรือคลิกเพื่อคุย', next: '<b>E</b> / <b>Space</b> / คลิก ต่อไป · <b>Esc</b> จบ', choose: '<b>1</b>–<b>3</b> / <b>↑↓</b> + <b>E</b> / คลิก เพื่อเลือก' } : { talk: 'press <b>E</b> or click to talk', next: '<b>E</b> / <b>Space</b> / click to continue · <b>Esc</b> to leave', choose: '<b>1</b>–<b>3</b>, or <b>↑↓</b> and <b>E</b>, or click to choose' };
+  if (touch) Object.assign(T, th   // phones: the Talk button / a tap, no keyboard keys
+    ? { talk: 'แตะปุ่ม <b>คุย</b> เพื่อคุย', next: 'แตะปุ่ม <b>คุย</b> หรือแตะจอ เพื่อไปต่อ', choose: 'แตะคำตอบเพื่อเลือก' }
+    : { talk: 'tap <b>Talk</b> to talk', next: 'tap <b>Talk</b> or the page to continue', choose: 'tap an answer to choose' });
   // typewriter (on the sim clock via tick(dt), so captures are deterministic)
   // voice: { role, side } — while a line types, every 4th letter calls onBlip(voice, k) (one babble syllable)
   const LET = /\p{L}/u;

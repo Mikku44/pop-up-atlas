@@ -16,8 +16,9 @@ const CSS = `
 .pa-pages{position:fixed;right:18px;top:18px;z-index:19;pointer-events:none;font:italic 15px Atlas,Georgia,"Noto Serif Thai",serif;color:#3a2618;padding:6px 12px;background:#f6eedb;border:1.5px solid rgba(58,38,24,.5);border-radius:10px;box-shadow:0 2px 0 rgba(120,80,40,.25);opacity:0;transition:opacity .3s}
 .pa-pages.on{opacity:1}
 .pa-pages b{color:#b8862a;font-style:normal}
-.pa-pages .who{font-style:normal;opacity:.8}
+.pa-pages .who{font-style:normal;opacity:.8;display:inline-flex;align-items:center;gap:4px;vertical-align:-2px}
 `;
+import { icon } from './icons.js';
 export function createHud({ th = false, name = '' } = {}) {
   const st = document.createElement('style'); st.textContent = CSS; document.head.appendChild(st);
   const card = document.createElement('div'); card.className = 'pa-quest';
@@ -43,7 +44,7 @@ export function createHud({ th = false, name = '' } = {}) {
       card.querySelector('.qd').textContent = dist != null ? (dist < 3 ? (th ? 'อยู่ตรงนี้' : 'right here') : `${Math.round(dist)} m`) : '';
       if (info.pages !== lastPages) {   // the traveller's name (from the save) and the Golden Pages found
         lastPages = info.pages; pg.textContent = '';
-        if (name) { const w = document.createElement('span'); w.className = 'who'; w.textContent = '✎ ' + name + (info.pages > 0 ? ' · ' : ''); pg.appendChild(w); }
+        if (name) { const w = document.createElement('span'); w.className = 'who'; w.innerHTML = icon('name'); w.append(name + (info.pages > 0 ? ' · ' : '')); pg.appendChild(w); }
         if (info.pages > 0) { pg.append(th ? 'หน้ากระดาษทองคำ ' : 'Golden Pages '); const b = document.createElement('b'); b.textContent = '✦ ' + info.pages; pg.appendChild(b); }
         pg.classList.toggle('on', !!name || info.pages > 0);
       }
