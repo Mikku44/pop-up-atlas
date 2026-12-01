@@ -129,13 +129,43 @@ export function createQuests({ P2, K, paper, scene, stream, sound = null, seed =
   let pages = 0, active = [], toast = null;
   const rngFor = (s) => { let v = s >>> 0 || 1; return () => { v = (v + 0x6D2B79F5) | 0; let r = Math.imul(v ^ (v >>> 15), 1 | v); r = (r + Math.imul(r ^ (r >>> 7), 61 | r)) ^ r; return ((r ^ (r >>> 14)) >>> 0) / 4294967296; }; };
   function kindOf(role) { return COLLECT[role] ? 'collect' : CHEST[role] ? 'chest' : RIDDLE[role] ? 'riddle' : null; }
-  function start(n) {
+  function start(n, saved = null) {
     const kind = kindOf(n.role), rnd = rngFor(Math.floor(n.x * 131 + n.z * 977) ^ seed), q = { kind, npc: n, role: n.role, state: 'active', got: 0, things: [] };
     if (kind === 'collect') { const C = COLLECT[n.role]; q.n = C.n; q.title = t(C.title); for (const [x, z] of freeSpots(n.x, n.z, C.n, 10, 34, rnd)) q.things.push(piece(q, C.item, x, z)); q.n = q.things.length; }
     if (kind === 'chest') { q.title = t(CHEST[n.role].title); const s = freeSpots(n.x, n.z, 1, 22, 40, rnd)[0] || freeSpots(n.x, n.z, 1, 8, 24, rnd)[0]; if (s) q.things.push(piece(q, 'chest', s[0], s[1])); }
     if (kind === 'riddle') { q.title = t(RIDDLE[n.role].title); freeSpots(n.x, n.z, 3, 10, 32, rnd).forEach(([x, z], i) => { const p = piece(q, 'note', x, z); p.note = i; q.things.push(p); }); }
-    quests.set(n.key, q); active.push(q);
+    quests.set(n.key, q);
+    if (saved) {   // a quest restored from the save: same pieces (same rng), the ones already found stay folded away
+      q.got = Math.min(saved.got, q.n ?? 3);
+      for (const i of saved.done || []) if (q.things[i]) q.things[i].done = true;
+      const at = active.indexOf(saved); if (at >= 0) active[at] = q; else active.push(q);
+    } else active.push(q);
     return q;
+  }
+  // ---- save / restore (src/save.js) -----------------------------------------------------------------------------------
+  // A restored quest is a "ghost" until its villager's page unfolds again; then hydrate() rebuilds its pieces.
+  const titleOf = (kind, role) => t((kind === 'collect' ? COLLECT : kind === 'chest' ? CHEST : RIDDLE)[role].title);
+  function serialize() {
+    const list = [];
+    for (const [key, q] of quests) list.push({
+      key, role: q.role, x: +q.npc.x.toFixed(2), z: +q.npc.z.toFixed(2), name: q.npc.name, state: q.state, got: q.got,
+      done: q.ghost ? q.done : q.things.map((p, i) => (p.done ? i : -1)).filter((i) => i >= 0), order: active.indexOf(q),
+    });
+    return { pages, quests: list };
+  }
+  function restore(data) {
+    pages = Math.max(0, data?.pages | 0);
+    const list = (Array.isArray(data?.quests) ? data.quests : []).filter((r) => r && r.key && kindOf(r.role)).sort((a, b) => (a.order ?? -1) - (b.order ?? -1));
+    for (const r of list) {
+      const kind = kindOf(r.role);
+      const q = { ghost: true, key: r.key, kind, role: r.role, npc: { x: +r.x || 0, z: +r.z || 0, name: r.name || '' }, state: r.state === 'done' ? 'done' : 'active', got: r.got | 0, done: r.done || [], things: [],
+        title: titleOf(kind, r.role), n: kind === 'collect' ? COLLECT[r.role].n : kind === 'riddle' ? 3 : 1 };
+      quests.set(r.key, q); if (q.state === 'active') active.push(q);
+    }
+  }
+  /** per frame: rebuild restored active quests whose villager exists again (npcs.npcs: key -> npc) */
+  function hydrate(npcMap) {
+    for (const q of active.slice()) if (q.ghost) { const n = npcMap.get(q.key); if (n && !n.none && n.role === q.role) start(n, q); }
   }
   function reward() { pages++; toast = { text: t(UI.page, { n: pages }), t: 3.2, name: '✦' }; sound?.cue?.('done', { k: pages }); sound?.flap({ size: 0.6, up: true, key: 'reward', x: undefined, z: undefined }); }
   function finish(q) { q.state = 'done'; active = active.filter((a) => a !== q); reward(); for (const p of q.things) if (!p.done) { p.done = true; if (p.kind !== 'chest') p.h.set(0, 0); } }   // an opened chest stays standing, lid open
@@ -207,8 +237,9 @@ export function createQuests({ P2, K, paper, scene, stream, sound = null, seed =
     if (q.kind === 'collect') { if (q.got < q.n) { obj = t(UI.find, { what: t(COLLECT[q.role].what), got: q.got, n: q.n }); const b = nearest(); target = b && [b.x, b.z]; } else { obj = t(UI.return, { name: q.npc.name }); target = [q.npc.x, q.npc.z]; } }
     if (q.kind === 'chest') { obj = t(UI.chestFind); const b = nearest(); target = b && [b.x, b.z]; }
     if (q.kind === 'riddle') { if (q.got < 3) { obj = t(UI.notesFind, { got: q.got }); const b = nearest(); target = b && [b.x, b.z]; } else { obj = t(UI.answer, { name: q.npc.name }); target = [q.npc.x, q.npc.z]; } }
+    if (q.ghost) target = [q.npc.x, q.npc.z];   // pieces not rebuilt yet: head back toward the villager's page
     return { ...base, title: q.title, obj, target };
   }
   function reset() { for (const p of things) scene.remove(p.h.group); things.length = 0; quests.clear(); active = []; pages = 0; toast = null; }
-  return { scriptFor, thingNear, update, hud, reset, get toast() { return toast; }, get pages() { return pages; }, quests, things, kindOf };
+  return { scriptFor, thingNear, update, hud, reset, serialize, restore, hydrate, get ghosts() { return active.some((q) => q.ghost); }, get toast() { return toast; }, get pages() { return pages; }, quests, things, kindOf };
 }

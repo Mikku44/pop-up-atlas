@@ -4,7 +4,7 @@
 // Each bubble is a cut card of cream paper (ink rule, a soft lift shadow) that folds up into view (rotateX from the
 // page, a springy overshoot) and folds away; text types in. Advance: E / Space / Enter / click.
 const CSS = `
-.pa-bubble{position:fixed;z-index:20;pointer-events:none;font-family:Georgia,"Times New Roman","Noto Serif Thai",Tahoma,serif;color:#3a2618;
+.pa-bubble{position:fixed;z-index:20;pointer-events:none;font-family:Atlas,Georgia,"Times New Roman","Noto Serif Thai",Tahoma,serif;color:#3a2618;
   background:#f6eedb;background-image:radial-gradient(rgba(120,90,50,.07) 1px,transparent 1.2px),linear-gradient(180deg,#f9f2e2,#efe3c8);
   background-size:5px 5px,100% 100%;border:1.5px solid rgba(58,38,24,.55);border-radius:16px;
   box-shadow:0 2px 0 rgba(120,80,40,.25),0 12px 26px rgba(50,30,12,.22),inset 0 0 0 4px rgba(255,250,236,.6),inset 0 0 0 5px rgba(58,38,24,.18);

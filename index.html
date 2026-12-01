@@ -6,14 +6,20 @@
 <title>Pop-up Atlas</title>
 <link rel="icon" href="data:,">
 <style>
+  /* the game's type: English = Torsilp ThamnganMangThoe, Thai = LK Kaohom; one family "Atlas", split by unicode-range */
+  @font-face { font-family: 'Atlas'; src: url(./src/assets/fonts/TorsilpThamnganMangThoe.ttf) format('truetype'); font-display: swap;
+               unicode-range: U+0000-0DFF, U+0E80-FFFF; }
+  @font-face { font-family: 'Atlas'; src: url(./src/assets/fonts/LKKaohom-Freecomm.ttf) format('truetype'); font-display: swap;
+               unicode-range: U+0E00-0E7F; }
+  html { font-synthesis-style: none; }   /* hand-lettered faces: no fake slant where the old design said italic */
   html, body { margin: 0; height: 100%; overflow: hidden; background: #e6d6b4; }
   canvas { display: block; touch-action: none; cursor: pointer; }
-  .hint { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); font: italic 15px/1.3 Georgia, 'Times New Roman', serif;
+  .hint { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); font: italic 15px/1.3 Atlas,Georgia, 'Times New Roman', serif;
           color: #3a2618; opacity: 0; letter-spacing: .04em; pointer-events: none; transition: opacity 2s; z-index: 5; }
 
   /* ================= start menu: CSS + one in-game still, nothing else ================= */
   #menu { position: fixed; inset: 0; z-index: 20; overflow: hidden; color: #3a2618;
-          font-family: Georgia, 'Times New Roman', 'Noto Serif Thai', serif; transition: opacity .9s ease; }
+          font-family: Atlas,Georgia, 'Times New Roman', 'Noto Serif Thai', serif; transition: opacity .9s ease; }
   #menu.gone { opacity: 0; pointer-events: none; }
   .bg { position: absolute; inset: -12px; background: url(./src/assets/menu-bg.webp) center / cover no-repeat, url(data:image/webp;base64,UklGRjoBAABXRUJQVlA4IC4BAABQBwCdASogABIAPtFUokuoJKMhsAgBABoJaACxHw4/ZfmM0FtPGBWgywNNUzuKVqI2V/1qGQOuexbQF6KfB5pvqEDgAP6YOjgQZqPToMo0MFupO+dTHLE31NztNIKyaihDNLpvo5z8e+foZSQp3UHepekcBrOqvbjhNNiGBC2ePQa+3KATZRWwuafxGg6ffLo+7/qPb7S7IoCmENhw4RPpnlOwy7zgP/mz6pvHGWhSdY5QzLYLRzPsmtmLAItnXc0oL2UnqnT9yCLaEUKL3qfGsIcr9xNkDvOfpX2I0BvXHDhTmOWUIwiGfP4lOdPTwcM2gue5SBesdcpL8LAJhVctGfUNp7kM3P/v57DC8M/8lXvVloIYgTuZVxeP4e/zyx0eNwK6GhHBq+je6AAAAA==) center / cover no-repeat, #d9c69c;
         filter: blur(1.2px) saturate(1.04); transform: scale(1.02); transition: filter .6s, transform 8s ease-out; }
@@ -90,9 +96,31 @@
   .q b { display: block; font-weight: normal; font-size: 17px; margin-bottom: 2px; }
   .tips { margin: 0; padding-left: 20px; font-size: 15px; line-height: 1.6; }
   .notice .plank { margin-top: 20px; animation: none; }
+  #menu.name .bg { filter: blur(5px) saturate(.9) brightness(.92); }
   .notice .sign.l { transform: rotate(1deg); } .notice .sign.l:hover, .notice .sign.l:focus-visible { transform: translateX(-6px) rotate(2.5deg); }
   @media (max-width: 620px) { .quests { grid-template-columns: 1fr; } .sign { --w: 180px; height: 50px; } .sign.go { --w: 196px; height: 58px; }
     .sign > span { font-size: 17px; padding: 0 34px 0 20px; } .sign.l > span { padding: 0 20px 0 34px; } .sign.go > span { font-size: 22px; } .notice { padding: 22px 18px; } }
+
+  /* ---- who is travelling (name + saved travellers) ---- */
+  .who { text-align: center; }
+  .who .lead { margin: 0 0 14px; font-style: italic; font-size: 15px; opacity: .8; }
+  .who input { box-sizing: border-box; width: 100%; max-width: 420px; padding: 10px 16px; font: 22px Atlas,Georgia, 'Noto Serif Thai', serif; color: #3a2618; text-align: center;
+               background: #fff8e6; border: 2px solid #8a6a48; border-bottom-width: 4px; border-radius: 6px; outline: none; }
+  .who input:focus { border-color: #b94d33; box-shadow: 0 0 0 3px rgba(185,77,51,.18); }
+  .who .err { min-height: 1.3em; margin: 6px 0 0; font-size: 14px; font-style: italic; color: #a33a22; }
+  .who h3 { text-align: left; }
+  .saves { display: flex; flex-direction: column; gap: 8px; max-height: 32vh; overflow: auto; text-align: left; }
+  .saves:empty { display: none; }
+  .save { display: flex; align-items: stretch; background: rgba(255,250,235,.75); border: 1px solid rgba(90,58,34,.35); border-radius: 4px; }
+  .save .pick { flex: 1; display: flex; align-items: baseline; gap: 10px; padding: 9px 14px; border: 0; background: none; font: inherit; color: inherit; text-align: left; cursor: pointer; }
+  .save .pick b { font-weight: normal; font-size: 18px; }
+  .save .pick small { margin-left: auto; font-style: italic; font-size: 13px; opacity: .7; white-space: nowrap; }
+  .save .pick:hover, .save .pick:focus-visible { background: rgba(214,105,75,.12); outline: none; }
+  .save .del { width: 40px; border: 0; border-left: 1px dashed rgba(90,58,34,.35); background: none; font-size: 18px; color: #8a4a32; cursor: pointer; }
+  .save .del:hover, .save .del:focus-visible { background: rgba(163,58,34,.12); outline: none; }
+  .who .row { display: flex; justify-content: center; gap: 18px; flex-wrap: wrap; }
+  .who .row .plank { margin-top: 18px; }
+  .notice .sign.r { transform: rotate(-1deg); } .notice .sign.r:hover, .notice .sign.r:focus-visible { transform: translateX(6px) rotate(-2.5deg); }
 
   #loading { position: absolute; left: 50%; bottom: 12%; transform: translateX(-50%); display: none; padding: 10px 24px; font-style: italic; font-size: 19px;
              background: #fbf1d6; border: 2px solid #5a3a22; border-radius: 4px; box-shadow: 0 8px 14px -8px rgba(25,12,4,.6); }
@@ -116,7 +144,7 @@
         <div class="plank"><button class="sign l" id="b-how"><i class="nail"></i><span data-t="how">How to play</span></button></div>
         <div class="plank"><button class="sign r" id="b-lang"><i class="nail"></i><span>ภาษาไทย</span></button></div>
         <div class="plank"><button class="sign l" id="b-sound"><i class="nail"></i><span>Sound: on</span></button></div>
-        <div class="plank"><button class="sign r" id="b-seed"><i class="nail"></i><span>World: classic</span></button></div>
+        <div class="plank" id="p-who"><button class="sign r" id="b-who"><i class="nail"></i><span>Traveller</span></button></div>
       </nav>
       <div class="grass"></div>
     </div>
@@ -132,6 +160,7 @@
         <div><kbd>E</kbd> / <kbd>Space</kbd></div><div data-t="kTalk">Talk to a villager, pick things up, open a chest</div>
         <div><kbd>↑</kbd><kbd>↓</kbd> + <kbd>Enter</kbd></div><div data-t="kChoose">Choose an answer in a conversation</div>
         <div><kbd>M</kbd></div><div data-t="kMute">Mute / unmute</div>
+        <div><kbd>Tab</kbd></div><div data-t="kTab">Hold to see who is online</div>
       </div>
       <h3 data-t="hQuests">Quests</h3>
       <div class="quests">
@@ -156,6 +185,22 @@
       </ul>
       <div class="plank"><button class="sign l" id="b-back"><i class="nail"></i><span data-t="back">Back</span></button></div>
     </div>
+  </section>
+
+  <section class="view off" id="v-name" aria-hidden="true">
+    <form class="notice who" id="f-name" autocomplete="off">
+      <h2 data-t="whoH">Who is travelling?</h2>
+      <p class="lead" data-t="whoP">Write your name in the atlas. It will remember where you left off.</p>
+      <input id="i-name" maxlength="20" spellcheck="false" aria-label="Name" data-ph="whoPh" placeholder="Your name">
+      <p class="err" id="name-err" role="alert"></p>
+      <h3 id="h-saves" data-t="whoSaves">Saved travellers</h3>
+      <div class="saves" id="saves"></div>
+      <div class="row">
+        <div class="plank"><button type="button" class="sign l" id="b-name-back"><i class="nail"></i><span data-t="back">Back</span></button></div>
+        <div class="plank"><button type="button" class="sign r" id="b-seed"><i class="nail"></i><span>World: classic</span></button></div>
+        <div class="plank"><button type="submit" class="sign r go" id="b-begin"><i class="nail"></i><span data-t="begin">Begin</span></button></div>
+      </div>
+    </form>
   </section>
 
   <p id="loading" data-t="loading">Unfolding the atlas…</p>

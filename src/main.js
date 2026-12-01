@@ -16,6 +16,10 @@ import { createNPCs } from './world/npcs.js';
 import { createBubbles } from './ui/bubbles.js';
 import { createQuests } from './world/quests.js';
 import { createHud } from './ui/hud.js';
+import { getPlayer, savePlayer } from './save.js';
+import { connectOnline } from './net/online.js';
+import { createPlayersPanel } from './ui/players.js';
+import { createTouchControls, wantsTouch } from './ui/touch.js';
 
 const Q = new URLSearchParams(location.search);
 const FLAGS = { CAPTURE: Q.has('capture'), SEED: Number(Q.get('seed')) || 7, NOLIFE: Q.has('nolife'), STATS: Q.has('stats') };
@@ -64,7 +68,9 @@ const labels = createLabels({ K, paper, scene, wfc: stream.wfc, stream, sound, s
 const npcs = createNPCs({ THREE, P2, K, paper, scene, stream, wfc: stream.wfc, sound, labels, seed: FLAGS.SEED });
 const bubbles = createBubbles({ th: Q.get('lang') === 'th', onBlip: (v, k) => sound.cue('voice', { role: v.role, side: v.side, k: k + (v.n || 0) }) });
 const quests = createQuests({ P2, K, paper, scene, stream, sound, seed: FLAGS.SEED });
-const hud = createHud({ th: Q.get('lang') === 'th' });
+// the traveller playing (chosen on the start menu, src/boot.js); capture runs never load or save
+const PLAYER = FLAGS.CAPTURE || !window.__atlasPlayer ? null : getPlayer(window.__atlasPlayer);
+const hud = createHud({ th: Q.get('lang') === 'th', name: PLAYER?.name });
 // a conversation: { n (the NPC), lines, i, blend 0..1 (the zoom) }; blend eases back to 0 after it ends
 const talk = { n: null, steps: [], i: 0, blend: 0, pending: null };
 const ctxHero = { THREE, P2, K, paper };
@@ -158,6 +164,8 @@ function sync() {
 // ---- input: WASD / arrows; click (or tap) the page to walk there; drag nudges the view ------------------------------
 const KEYS = { KeyW: [0, -1], ArrowUp: [0, -1], KeyS: [0, 1], ArrowDown: [0, 1], KeyA: [-1, 0], ArrowLeft: [-1, 0], KeyD: [1, 0], ArrowRight: [1, 0] };
 addEventListener('keydown', (e) => {
+  lastInput = performance.now();
+  if (e.code === 'Tab') { e.preventDefault(); if (!e.repeat) players.show(true); return; }   // hold Tab: who's online
   sound.unlock(); if (e.code === 'KeyM') { sound.setMuted(!sound.muted); return; }
   if (talk.n && bubbles.choosing) {   // a choice on screen: 1-3 pick, up/down (or W/S) move, E/Space/Enter confirm
     const dg = { Digit1: 0, Digit2: 1, Digit3: 2, Numpad1: 0, Numpad2: 1, Numpad3: 2 }[e.code];
@@ -171,8 +179,9 @@ addEventListener('keydown', (e) => {
   if (talk.n) endTalk();                                   // walking away ends a conversation
   keys.add(e.code); goal = null; talk.pending = null; e.preventDefault();
 });
-addEventListener('keyup', (e) => keys.delete(e.code));
-addEventListener('blur', () => keys.clear());
+addEventListener('keyup', (e) => { keys.delete(e.code); if (e.code === 'Tab') players.show(false); });
+addEventListener('blur', () => { keys.clear(); players.show(false); });
+addEventListener('pointerdown', () => { lastInput = performance.now(); }, true);
 const ray = new THREE.Raycaster(), plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
 let down = null;
 renderer.domElement.addEventListener('pointerdown', (e) => { sound.unlock(); down = { x: e.clientX, y: e.clientY, moved: 0 }; });
@@ -322,14 +331,17 @@ function step(dt) {
   walkStep(dt);
   stream.update(heroPos.x, heroPos.z, dt, vel.x, vel.z, budget);
   labels.update(dt, heroPos.x, heroPos.z, !budget); labels.step(dt);
-  npcs.update(dt, heroPos.x, heroPos.z, !budget); talkStep(dt);
+  npcs.update(dt, heroPos.x, heroPos.z, !budget); if (quests.ghosts) quests.hydrate(npcs.npcs); talkStep(dt);
   stream.step(dt, swayFn);
   marker.update(dt); practical(dt);
   hero.group.parent.rotation.y = 0;
   camFollow(dt); placeCamera(); refitShadow(false); stream.setView(camera.position.x, camera.position.z, heroPos.x, heroPos.z, view.pitch);
   sound.setListener?.(heroPos.x, heroPos.z);
   life?.update(dt, target);
+  saveStep(dt);
+  if ((onlineT += dt) > 1) { onlineT = 0; onlineStep(); }
 }
+let onlineT = 0;
 const _tf = new THREE.Vector3(), _ha = new THREE.Vector3(), _hb = new THREE.Vector3();
 function updateHud() {
   const info = quests.hud(heroPos.x, heroPos.z); let dir = null, dist = null;
@@ -371,6 +383,52 @@ function resize() {
 }
 addEventListener('resize', resize); resize();
 restart();
+
+// ---- save: progress goes to localStorage every few seconds, on every Golden Page, and when the tab is hidden/closed -----
+let saveT = 0, savedPages = -1;
+function persist() {
+  if (!PLAYER) return;
+  savePlayer(PLAYER.name, { seed: FLAGS.SEED, pos: [+heroPos.x.toFixed(2), +heroPos.z.toFixed(2), +heading.toFixed(3)], ...quests.serialize() });
+  savedPages = quests.pages; saveT = 0;
+}
+function saveStep(dt) { if (PLAYER && ((saveT += dt) > 5 || quests.pages !== savedPages)) persist(); }
+function loadSave(p) {
+  quests.restore({ pages: p.pages, quests: p.quests }); savedPages = quests.pages;
+  if (!Array.isArray(p.pos) || !Number.isFinite(p.pos[0]) || !Number.isFinite(p.pos[1])) return;
+  heroPos.set(p.pos[0], 0, p.pos[1]); heading = Number.isFinite(p.pos[2]) ? p.pos[2] : heading;
+  stream.update(heroPos.x, heroPos.z, 0, 0, 0, false);
+  if (stream.blocked(heroPos.x, heroPos.z)) {   // the saved spot is taken: the nearest free spot around it
+    const x0 = heroPos.x, z0 = heroPos.z;
+    search: for (let r = 0.5; r < 12; r += 0.5) for (let k = 0; k < 16; k++) { const a = k / 16 * Math.PI * 2, x = x0 + Math.cos(a) * r, z = z0 + Math.sin(a) * r; if (!stream.blocked(x, z)) { heroPos.set(x, 0, z); break search; } }
+  }
+  sync(); followGoal(target); tVel.set(0, 0, 0); placeCamera(); refitShadow(true); life?.reset(target);
+}
+addEventListener('pagehide', persist);
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') persist(); });
+if (PLAYER) loadSave(PLAYER);
+
+// ---- online: name + status of everyone playing right now (Firebase presence, src/net/online.js) ------------------------
+var lastInput = performance.now();
+const online = PLAYER ? (() => { try { return connectOnline({ name: PLAYER.name, seed: FLAGS.SEED, lang: Q.get('lang') || 'en' }); } catch (e) { console.warn('[online]', e); return null; } })() : null;
+const TOUCH = !FLAGS.CAPTURE && wantsTouch();
+const players = createPlayersPanel({ th: Q.get('lang') === 'th', online, seed: FLAGS.SEED, touch: TOUCH });
+function onlineStep() {
+  if (!online) return;
+  const status = document.visibilityState === 'hidden' ? 'away' : talk.n ? 'talking' : performance.now() - lastInput > 60_000 ? 'idle' : 'exploring';
+  online.setStatus({ status, pages: quests.pages, quest: quests.hud(heroPos.x, heroPos.z).title || '' });
+}
+document.addEventListener('visibilitychange', onlineStep);
+
+// ---- touch: thumb-pad to walk, a button to talk / use (src/ui/touch.js) -------------------------------------------------
+if (TOUCH) {
+  createTouchControls({
+    th: Q.get('lang') === 'th', muted: sound.muted,
+    onMove(v) { lastInput = performance.now(); if (v && talk.n) endTalk(); if (v) { goal = null; talk.pending = null; marker.set(0, 0); } steering = v; },
+    onAction() { lastInput = performance.now(); sound.unlock(); if (talk.n) advanceTalk(); else interact(); },
+    onPlayers() { players.toggle(); },
+    onMute() { sound.unlock(); sound.setMuted(!sound.muted); return sound.muted; },
+  });
+}
 renderer.compile(scene, camera);   // pre-warm the shader programs (no hitch on the first rise)
 
 // ---- loop + perf meter ------------------------------------------------------------------------------------------------
@@ -398,5 +456,5 @@ window.__atlas = {
   stats() { renderer.info.autoReset = false; renderer.info.reset(); render(); renderer.info.autoReset = true; return { ...stream.stats(), calls: renderer.info.render.calls, tris: renderer.info.render.triangles, textures: renderer.info.memory.textures, geometries: renderer.info.memory.geometries, hero: heroPos.toArray().map((v) => +v.toFixed(2)) }; },
   perf: () => ({ frames: perf.frames, avgCpuMs: +(perf.cpu / Math.max(1, perf.frames)).toFixed(2), worstCpuMs: +perf.worst.toFixed(1), fps: +(perf.dts.length / Math.max(1e-6, perf.dts.reduce((a, b) => a + b, 0))).toFixed(1) }),
   resetPerf() { perf.frames = 0; perf.cpu = 0; perf.worst = 0; perf.dts.length = 0; },
-  sound,
+  sound, player: PLAYER, save: persist,
 };

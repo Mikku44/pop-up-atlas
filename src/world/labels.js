@@ -38,7 +38,7 @@ export function createLabels({ K, paper, scene, wfc, stream, sound = null, seed 
   // the banner: one card (ribbon + swallowtails + posts), printed with the name
   function banner(text) {
     const fontU = th ? 0.62 : 0.6, g0 = document.createElement('canvas').getContext('2d');
-    g0.font = th ? '100px "Noto Serif Thai", "Sarabun", Tahoma, serif' : 'italic 100px Georgia, "Times New Roman", serif';
+    g0.font = th ? '100px Atlas, "Noto Serif Thai", "Sarabun", Tahoma, serif' : '100px Atlas, Georgia, "Times New Roman", serif';
     const tw = g0.measureText(text).width / 100 * fontU * (th ? 1 : 1.08), w = tw + 1.3, h = 1.05, y0 = 2.3, tail = 0.55, pw = 0.13;
     const L = -w / 2, R = w / 2, pl = L + 0.45, pr = R - 0.45;
     const pts = [[pl - pw / 2, 0], [pl + pw / 2, 0], [pl + pw / 2, y0], [pr - pw / 2, y0], [pr - pw / 2, 0], [pr + pw / 2, 0], [pr + pw / 2, y0 - 0.12],
@@ -58,7 +58,7 @@ export function createLabels({ K, paper, scene, wfc, stream, sound = null, seed 
         g.strokeRect(X(L + 0.12), Y(y0 + h - 0.12), (w - 0.24) * k, (h - 0.24) * k);
         g.lineWidth = Math.max(1, 0.015 * k); g.strokeRect(X(L + 0.2), Y(y0 + h - 0.2), (w - 0.4) * k, (h - 0.4) * k);
         g.fillStyle = '#3a2618'; g.textAlign = 'center'; g.textBaseline = 'middle';
-        g.font = (th ? '' : 'italic ') + Math.round(fontU * k) + 'px ' + (th ? '"Noto Serif Thai", "Sarabun", Tahoma, serif' : 'Georgia, "Times New Roman", serif');
+        g.font = Math.round(fontU * k) + 'px ' + (th ? 'Atlas, "Noto Serif Thai", "Sarabun", Tahoma, serif' : 'Atlas, Georgia, "Times New Roman", serif');
         if ('letterSpacing' in g) g.letterSpacing = Math.round(0.04 * k) + 'px';
         g.fillText(text, X(0), Y(y0 + h * 0.48));
       });
